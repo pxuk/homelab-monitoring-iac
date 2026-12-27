@@ -1,0 +1,18 @@
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    ports:
+      - "${TAILSCALE_IP:?Set TAILSCALE_IP in .env}:8088:3000"
+    volumes:
+      - ./config:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-UTC}
+      - HOMEPAGE_ALLOWED_HOSTS=${TAILSCALE_IP:?Set TAILSCALE_IP in .env}:8088,${LAN_IP:?Set LAN_IP in .env}:8088
+      - HOMEPAGE_VAR_TAILSCALE_IP=${TAILSCALE_IP:?Set TAILSCALE_IP in .env}
+    restart: unless-stopped
+    env_file:
+      - .env

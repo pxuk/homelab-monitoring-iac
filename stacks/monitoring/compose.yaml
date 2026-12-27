@@ -1,0 +1,145 @@
+x-logging: &default-logging
+  # Cap container logs to 30 MB per service (3 x 10 MB) to protect the host root filesystem / 5400 rpm HDD
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      # Bound TSDB growth by both age and disk size for the root partition (5400 rpm HDD)
+      - "--storage.tsdb.retention.time=15d"
+      - "--storage.tsdb.retention.size=2GB"
+      # Allow config reloads via POST /-/reload without restarting the container
+      - "--web.enable-lifecycle"
+    ports:
+      # Bind to localhost only: Prometheus has no built-in auth; Grafana queries it internally
+      - "127.0.0.1:9090:9090"
+    volumes:
+      # Read-only bind mount prevents the container from modifying the host config file
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    environment:
+      - TZ=${TZ:-UTC}
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - monitoring
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.0
+    container_name: node-exporter
+    restart: unless-stopped
+    logging: *default-logging
+    # Share the host PID namespace so Node Exporter can read host process metrics
+    pid: host
+    command:
+      # Read host filesystems, /proc, and /sys from the mounted host root
+      - "--path.rootfs=/host"
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      # Exclude virtual and container mount points ($$ escapes $ for Compose interpolation)
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      # rslave propagates host mount/unmount events into the container without leaking back; :ro prevents writes
+      - /:/host:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    networks:
+      - monitoring
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    restart: unless-stopped
+    logging: *default-logging
+    # Required to inspect host cgroups, namespaces, and container filesystem stats
+    privileged: true
+    command:
+      # Ignore non-Docker cgroups and slow down housekeeping to save 2C/4T CPU, RAM, and 5400 rpm HDD I/O
+      - "--docker_only=true"
+      - "--housekeeping_interval=30s"
+    devices:
+      # Allows cAdvisor to read kernel OOM-kill events from the kernel ring buffer
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      # All host mounts are read-only (:ro) to minimize blast radius despite privileged mode
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: grafana
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "${TAILSCALE_IP:?Set TAILSCALE_IP in .env}:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    environment:
+      - TZ=${TZ:-UTC}
+      # Fail fast at compose-up time if credentials were not copied into .env
+      - GF_SECURITY_ADMIN_USER=${GF_SECURITY_ADMIN_USER:?Set GF_SECURITY_ADMIN_USER in .env}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?Set GF_SECURITY_ADMIN_PASSWORD in .env}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - monitoring
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "${TAILSCALE_IP:?Set TAILSCALE_IP in .env}:3001:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+      # Read-only Docker socket enables container health checks without allowing container control
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - TZ=${TZ:-UTC}
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - monitoring
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  uptime_kuma_data:
+
+networks:
+  monitoring:
+    driver: bridge

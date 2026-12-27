@@ -1,0 +1,33 @@
+---
+# For configuration options and examples, please see:
+# https://gethomepage.dev/configs/services/
+
+- Homelab:
+    - Grafana:
+        href: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3000"
+        description: Метрики и графики
+        icon: grafana.png
+
+    - Uptime Kuma:
+        href: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3001"
+        description: Статус сервисов
+        icon: uptime-kuma.png
+        widget:
+          type: uptimekuma
+          url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:3001"
+          slug: status
+
+    - AdGuard Home:
+        href: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:8083"
+        description: DNS и блокировка рекламы
+        icon: adguard-home.png
+        widget:
+          type: adguard
+          url: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:8083"
+          username: "{{HOMEPAGE_VAR_ADGUARD_USER}}"
+          password: "{{HOMEPAGE_VAR_ADGUARD_PASS}}"
+
+    - Dockge:
+        href: "http://{{HOMEPAGE_VAR_TAILSCALE_IP}}:5001"
+        description: Управление контейнерами
+        icon: dockge.png

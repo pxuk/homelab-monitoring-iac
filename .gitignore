@@ -1,0 +1,43 @@
+# Secrets and local environment overrides
+.env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Persistent data, databases, dumps, and local backups
+data/
+backups/
+logs/
+*.log
+*.tar.gz
+*.tgz
+*.zip
+*.bak
+*.sql
+*.dump
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Service runtime data
+stacks/adguardhome/work/
+stacks/adguardhome/conf/
+stacks/homepage/config/logs/
