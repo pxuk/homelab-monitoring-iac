@@ -27,7 +27,8 @@ graph TD
     end
 
     subgraph Server ["Homelab Server (Ubuntu 26.10, UFW: default deny)"]
-        AdGuardDNS["AdGuard Home DNS (:53)"]
+        AdGuardDNS["AdGuard Home DNS (:53, rewrite *.home.arpa → <TAILSCALE_IP>)"]
+        Caddy["Caddy Reverse Proxy (<TAILSCALE_IP>:80)"]
         
         subgraph AdminUI ["Админки (bind только на <TAILSCALE_IP>)"]
             Homepage["Homepage (:8088)"]
@@ -47,7 +48,8 @@ graph TD
     end
 
     Router -->|DNS-запросы| AdGuardDNS
-    Admin -->|WireGuard| AdminUI
+    Admin -->|WireGuard / HTTP *.home.arpa| Caddy
+    Caddy --> AdminUI
     Homepage -.->|Виджеты| AdGuardUI
     Homepage -.->|Виджеты| Kuma
     Grafana --> Prom
@@ -60,6 +62,7 @@ graph TD
 
 | Компонент | Стек | Порт / Интерфейс | Назначение |
 | :--- | :--- | :--- | :--- |
+| **Caddy** | `caddy` | `<TAILSCALE_IP>:80` (`network_mode: host`) | Reverse proxy для локальных доменов `*.home.arpa` и `home.arpa` |
 | **Homepage** | `homepage` | `<TAILSCALE_IP>:8088` | Единый дашборд с живыми виджетами (ресурсы хоста, AdGuard, Uptime Kuma) |
 | **AdGuard Home** | `adguardhome` | LAN `:53`, UI `<TAILSCALE_IP>:8083` | Общесетевая DNS-фильтрация рекламы и телеметрии |
 | **Grafana** | `monitoring` | `<TAILSCALE_IP>:3000` | Визуализация метрик из Prometheus |
@@ -84,6 +87,11 @@ graph TD
 * **Tailscale + UFW:** на хосте включён `UFW` (`default deny incoming`), доступ к управлению и админкам открыт только внутри зашифрованной сети Tailscale (`<TAILSCALE_IP>`). В локальную сеть (`<LAN_IP>`) выставлен только DNS-порт AdGuard Home (`:53`).
 * **Обход UFW со стороны Docker:** чтобы опубликованные порты Docker не светились в локальную сеть в обход правил UFW, все админки в `compose.yaml` жёстко привязаны к IP-адресу интерфейса Tailscale (`${TAILSCALE_IP}:<port>`).
 * **Внутренние сервисы:** Node Exporter и cAdvisor не публикуют порты на хост; Prometheus слушает только `127.0.0.1:9090`.
+
+### Локальные домены (`.home.arpa`) и Caddy
+* **Зона `.home.arpa` (RFC 8375):** специально зарезервирована IETF для домашних сетей, не пересекается с публичными доменами и не конфликтует с mDNS (в отличие от `.local`). В AdGuard Home задаются две DNS-перезаписи (`*.home.arpa` и `home.arpa` → `<TAILSCALE_IP>`).
+* **Изоляция на интерфейсе Tailscale:** Caddy запускается с `network_mode: host` и явным `bind {$TAILSCALE_IP}` в `Caddyfile`, поэтому порт `:80` доступен только внутри Tailscale и не открывается в LAN.
+* **Почему `auto_https off`:** для непубличной зоны `.home.arpa` невозможно выпустить публичный сертификат Let's Encrypt через HTTP-01, а автоматический выпуск локального самоподписанного сертификата потребовал бы установки собственного root CA на каждое клиентское устройство. Поскольку доступ к админкам возможен только через зашифрованный туннель Tailscale (WireGuard), трафик уже защищён на транспортном уровне.
 
 ### Принцип наименьших привилегий и секреты
 * Системные пути хоста (`/`, `/proc`, `/sys`, `/var/lib/docker`, `/var/run/docker.sock`) смонтированы в контейнеры только на чтение (`:ro`).

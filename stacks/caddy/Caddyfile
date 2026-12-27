@@ -1,0 +1,28 @@
+{
+	auto_https off
+}
+
+http://home.arpa, http://dash.home.arpa {
+	bind {$TAILSCALE_IP}
+	reverse_proxy {$TAILSCALE_IP}:8088
+}
+
+http://grafana.home.arpa {
+	bind {$TAILSCALE_IP}
+	reverse_proxy {$TAILSCALE_IP}:3000
+}
+
+http://kuma.home.arpa {
+	bind {$TAILSCALE_IP}
+	reverse_proxy {$TAILSCALE_IP}:3001
+}
+
+http://adguard.home.arpa {
+	bind {$TAILSCALE_IP}
+	reverse_proxy {$TAILSCALE_IP}:8083
+}
+
+http://dockge.home.arpa {
+	bind {$TAILSCALE_IP}
+	reverse_proxy {$TAILSCALE_IP}:5001
+}
